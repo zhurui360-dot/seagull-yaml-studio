@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seagull YAML Studio · mihomo 配置生成器</title>
+<meta name="description" content="多机场订阅、自定义策略组、DNS 防泄漏，一键生成可直接被 mihomo / Clash.Meta 核心运行的 YAML 配置。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕊️</text></svg>">
+<link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">🕊️</span>
+    <div class="brand-text">
+      <strong>Seagull YAML Studio</strong>
+      <span>mihomo / Clash.Meta 配置生成器</span>
+    </div>
+  </div>
+
+  <div class="stats" id="stats">
+    <span class="stat"><b id="stat-nodes">0</b>节点</span>
+    <span class="stat"><b id="stat-providers">0</b>订阅</span>
+    <span class="stat"><b id="stat-groups">0</b>策略组</span>
+    <span class="stat"><b id="stat-rules">0</b>规则</span>
+  </div>
+
+  <div class="actions">
+    <button class="btn ghost" data-action="import-json" title="导入之前导出的 JSON 工程">导入工程</button>
+    <button class="btn ghost" data-action="export-json" title="导出当前所有设置">导出工程</button>
+    <button class="btn ghost" data-action="share" title="把当前配置编码进 URL 分享">分享链接</button>
+    <button class="btn ghost" data-action="copy" title="复制生成的 YAML">复制 YAML</button>
+    <button class="btn primary" data-action="download">下载 config.yaml</button>
+  </div>
+</header>
+
+<div class="layout">
+
+  <nav class="sidenav" id="sidenav">
+    <a href="#sec-basic" class="nav-item active"><span>01</span>基础设置</a>
+    <a href="#sec-subs" class="nav-item"><span>02</span>机场订阅</a>
+    <a href="#sec-nodes" class="nav-item"><span>03</span>节点管理</a>
+    <a href="#sec-groups" class="nav-item"><span>04</span>节点组</a>
+    <a href="#sec-policies" class="nav-item"><span>05</span>策略组</a>
+    <a href="#sec-dns" class="nav-item"><span>06</span>DNS 防泄漏</a>
+    <a href="#sec-rules" class="nav-item"><span>07</span>分流规则</a>
+    <a href="#sec-advanced" class="nav-item"><span>08</span>高级 / TUN</a>
+  </nav>
+
+  <main class="content" id="content">
+
+    <!-- 01 基础 -->
+    <section class="card" id="sec-basic">
+      <div class="card-head">
+        <h2>基础设置</h2>
+        <p>核心入口端口、运行模式与进程嗅探。默认值适配桌面端 TUN 模式。</p>
+      </div>
+      <div class="grid">
+        <label class="field">
+          <span>混合端口 <em>mixed-port</em></span>
+          <input type="number" data-path="basic.mixedPort" min="1" max="65535">
+        </label>
+        <label class="field">
+          <span>运行模式 <em>mode</em></span>
+          <select data-path="basic.mode">
+            <option value="rule">rule · 规则分流</option>
+            <option value="global">global · 全局代理</option>
+            <option value="direct">direct · 全局直连</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>日志等级 <em>log-level</em></span>
+          <select data-path="basic.logLevel">
+            <option value="silent">silent</option>
+            <option value="error">error</option>
+            <option value="warning">warning</option>
+            <option value="info">info</option>
+            <option value="debug">debug</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>TLS 指纹 <em>global-client-fingerprint</em></span>
+          <select data-path="basic.fingerprint">
+            <option value="chrome">chrome</option>
+            <option value="firefox">firefox</option>
+            <option value="safari">safari</option>
+            <option value="random">random</option>
+            <option value="none">不启用</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>外部控制器 <em>external-controller</em></span>
+          <input type="text" data-path="basic.externalController" placeholder="127.0.0.1:9090">
+        </label>
+        <label class="field">
+          <span>控制器密钥 <em>secret</em></span>
+          <input type="text" data-path="basic.secret" placeholder="留空则不鉴权">
+        </label>
+        <label class="field">
+          <span>进程匹配 <em>find-process-mode</em></span>
+          <select data-path="basic.findProcess">
+            <option value="off">off · 关闭（省资源）</option>
+            <option value="strict">strict · 严格</option>
+            <option value="always">always · 总是</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Keep-Alive 间隔 <em>秒</em></span>
+          <input type="number" data-path="basic.keepAlive" min="0" max="3600">
+        </label>
+      </div>
+
+      <div class="switches">
+        <label class="switch"><input type="checkbox" data-path="basic.allowLan"><i></i><span>允许局域网连接 <em>allow-lan</em></span></label>
+        <label class="switch"><input type="checkbox" data-path="basic.ipv6"><i></i><span>启用 IPv6 <em>ipv6</em></span></label>
+        <label class="switch"><input type="checkbox" data-path="basic.unifiedDelay"><i></i><span>统一延迟 <em>unified-delay</em></span></label>
+        <label class="switch"><input type="checkbox" data-path="basic.tcpConcurrent"><i></i><span>TCP 并发 <em>tcp-concurrent</em></span></label>
+        <label class="switch"><input type="checkbox" data-path="basic.sniffer"><i></i><span>域名嗅探 <em>sniffer</em></span></label>
+        <label class="switch"><input type="checkbox" data-path="basic.storeSelected"><i></i><span>记忆选择 <em>store-selected</em></span></label>
+        <label class="switch"><input type="checkbox" data-path="basic.storeFakeIp"><i></i><span>记忆 Fake-IP <em>store-fake-ip</em></span></label>
+        <label class="switch"><input type="checkbox" data-path="basic.geodataAutoUpdate"><i></i><span>Geo 自动更新 <em>geo-auto-update</em></span></label>
+        <label class="switch"><input type="checkbox" data-path="basic.includeComments"><i></i><span>输出注释头 <em>header comments</em></span></label>
+      </div>
+    </section>
+
+    <!-- 02 订阅 -->
+    <section class="card" id="sec-subs">
+      <div class="card-head">
+        <h2>机场订阅</h2>
+        <p>两种模式：<b>Provider</b> 由核心自己拉取（推荐，绕过浏览器 CORS，可自动更新）；<b>内联</b> 由浏览器解析后把节点写进配置。</p>
+      </div>
+
+      <div class="inline-note">
+        <label class="field grow">
+          <span>CORS 代理模板 <em>可选，仅内联拉取时使用；用 {url} 占位</em></span>
+          <input type="text" data-path="proxy" placeholder="https://your-proxy.example/?url={url}">
+        </label>
+      </div>
+
+      <div id="subs-list" class="stack"></div>
+      <div class="card-actions">
+        <button class="btn" data-action="add-sub">+ 添加订阅</button>
+        <button class="btn ghost" data-action="add-sub-demo">填充示例</button>
+      </div>
+    </section>
+
+    <!-- 03 节点 -->
+    <section class="card" id="sec-nodes">
+      <div class="card-head">
+        <h2>节点管理</h2>
+        <p>从内联订阅解析出的节点，或手动粘贴分享链接 / Clash YAML。可单独启停、改名、按订阅过滤。</p>
+      </div>
+
+      <div class="toolbar">
+        <input type="search" id="node-search" placeholder="搜索节点名 / 服务器…">
+        <select id="node-sub-filter"><option value="">全部来源</option></select>
+        <button class="btn ghost small" data-action="toggle-all-nodes">全选 / 反选</button>
+        <button class="btn ghost small danger" data-action="clear-nodes">清空</button>
+      </div>
+
+      <div id="nodes-list" class="node-list"></div>
+
+      <details class="manual-add">
+        <summary>手动添加节点 / 粘贴订阅内容</summary>
+        <textarea id="manual-nodes" rows="6" placeholder="ss://... / vmess://... / trojan://... 每行一个，或直接粘贴 Clash YAML"></textarea>
+        <div class="card-actions">
+          <button class="btn" data-action="add-manual-nodes">解析并添加</button>
+        </div>
+      </details>
+    </section>
+
+    <!-- 04 节点组 -->
+    <section class="card" id="sec-groups">
+      <div class="card-head">
+        <h2>节点组</h2>
+        <p>用正则从订阅里筛出节点集合，生成可被策略组引用的组。Provider 源会生成 <code>use + filter</code>，内联源会生成 <code>proxies</code> 列表。</p>
+      </div>
+
+      <div class="preset-row" id="group-presets"></div>
+      <div id="groups-list" class="stack"></div>
+      <div class="card-actions">
+        <button class="btn" data-action="add-group">+ 添加节点组</button>
+        <button class="btn ghost" data-action="add-all-preset-groups">+ 一键地区组</button>
+      </div>
+    </section>
+
+    <!-- 05 策略组 -->
+    <section class="card" id="sec-policies">
+      <div class="card-head">
+        <h2>策略组</h2>
+        <p>决定流量怎么选。成员可以是节点组、其他策略组、<code>DIRECT</code> / <code>REJECT</code>，或用 <code>@node-groups</code> 占位全部节点组。</p>
+      </div>
+      <div id="policies-list" class="stack"></div>
+      <div class="card-actions">
+        <button class="btn" data-action="add-policy">+ 添加策略组</button>
+        <button class="btn ghost" data-action="reset-policies">恢复默认组</button>
+      </div>
+    </section>
+
+    <!-- 06 DNS -->
+    <section class="card" id="sec-dns">
+      <div class="card-head">
+        <h2>DNS 防泄漏</h2>
+        <p>核心的泄漏点几乎都在 DNS。默认预设：Fake-IP + DoH 国内外分流 + <code>respect-rules</code> + TUN 劫持 53 端口，不使用系统 DNS。</p>
+      </div>
+
+      <div class="seg" id="dns-presets">
+        <button data-dns-preset="antileak">防泄漏（推荐）</button>
+        <button data-dns-preset="redir">兼容 redir-host</button>
+        <button data-dns-preset="off">关闭 DNS 模块</button>
+      </div>
+
+      <div id="dns-body">
+        <div class="grid">
+          <label class="field">
+            <span>增强模式 <em>enhanced-mode</em></span>
+            <select data-path="dns.enhancedMode">
+              <option value="fake-ip">fake-ip</option>
+              <option value="redir-host">redir-host</option>
+              <option value="normal">normal</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Fake-IP 网段 <em>fake-ip-range</em></span>
+            <input type="text" data-path="dns.fakeIpRange" placeholder="198.18.0.1/16">
+          </label>
+          <label class="field">
+            <span>DNS 监听 <em>listen</em></span>
+            <input type="text" data-path="dns.listen" placeholder="0.0.0.0:1053">
+          </label>
+        </div>
+
+        <div class="grid cols-3">
+          <label class="field">
+            <span>国内 DNS <em>每行一个，DoH/DoT/UDP</em></span>
+            <textarea rows="4" data-path="dns.domestic" data-list="1"></textarea>
+          </label>
+          <label class="field">
+            <span>国外 DNS <em>每行一个</em></span>
+            <textarea rows="4" data-path="dns.foreign" data-list="1"></textarea>
+          </label>
+          <label class="field">
+            <span>引导 DNS <em>default-nameserver，仅 IP</em></span>
+            <textarea rows="4" data-path="dns.bootstrap" data-list="1"></textarea>
+          </label>
+        </div>
+
+        <div class="switches">
+          <label class="switch"><input type="checkbox" data-path="dns.respectRules"><i></i><span>DNS 遵循规则 <em>respect-rules</em></span></label>
+          <label class="switch"><input type="checkbox" data-path="dns.ipv6"><i></i><span>DNS 解析 IPv6 <em>ipv6</em></span></label>
+          <label class="switch"><input type="checkbox" data-path="dns.useHosts"><i></i><span>使用 hosts <em>use-hosts</em></span></label>
+          <label class="switch"><input type="checkbox" data-path="dns.useSystemHosts"><i></i><span>使用系统 hosts <em>use-system-hosts</em></span></label>
+        </div>
+
+        <label class="field">
+          <span>Fake-IP 过滤 <em>fake-ip-filter，每行一个，这些域名走真实解析</em></span>
+          <textarea rows="8" data-path="dns.fakeIpFilter" class="mono"></textarea>
+        </label>
+
+        <label class="field">
+          <span>自定义 nameserver-policy <em>每行 pattern=ns1,ns2，例如 geosite:netflix=https://dns.google/dns-query</em></span>
+          <textarea rows="4" data-path="dns.policyText" class="mono" placeholder="geosite:netflix=https://dns.google/dns-query"></textarea>
+        </label>
+      </div>
+    </section>
+
+    <!-- 07 规则 -->
+    <section class="card" id="sec-rules">
+      <div class="card-head">
+        <h2>分流规则</h2>
+        <p>每行一条，格式 <code>类型,值,策略组</code>。最后必须有 <code>MATCH</code> 兜底，缺失会自动补。</p>
+      </div>
+
+      <div class="seg" id="rule-presets"></div>
+      <label class="field">
+        <span>规则列表 <em>rules</em></span>
+        <textarea id="rules-text" rows="16" class="mono" data-path="rules.text"></textarea>
+      </label>
+      <div class="hint">可用类型：DOMAIN / DOMAIN-SUFFIX / DOMAIN-KEYWORD / IP-CIDR / GEOIP / GEOSITE / RULE-SET / PROCESS-NAME / DST-PORT / MATCH</div>
+    </section>
+
+    <!-- 08 高级 -->
+    <section class="card" id="sec-advanced">
+      <div class="card-head">
+        <h2>高级 / TUN</h2>
+        <p>TUN 接管全局流量并劫持 53 端口 DNS，是防泄漏的关键一环。Windows 需要 wintun，macOS 需要授权。</p>
+      </div>
+
+      <div class="switches">
+        <label class="switch"><input type="checkbox" data-path="tun.enable"><i></i><span>启用 TUN <em>tun.enable</em></span></label>
+        <label class="switch"><input type="checkbox" data-path="tun.dnsHijack"><i></i><span>劫持 53 端口 <em>dns-hijack</em></span></label>
+        <label class="switch"><input type="checkbox" data-path="tun.autoRoute"><i></i><span>自动路由 <em>auto-route</em></span></label>
+        <label class="switch"><input type="checkbox" data-path="tun.strictRoute"><i></i><span>严格路由 <em>strict-route</em></span></label>
+        <label class="switch"><input type="checkbox" data-path="tun.autoDetectInterface"><i></i><span>自动识别网卡 <em>auto-detect-interface</em></span></label>
+      </div>
+
+      <div class="grid">
+        <label class="field">
+          <span>协议栈 <em>stack</em></span>
+          <select data-path="tun.stack">
+            <option value="mixed">mixed</option>
+            <option value="gvisor">gvisor</option>
+            <option value="system">system</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>MTU</span>
+          <input type="number" data-path="tun.mtu" min="1280" max="65535">
+        </label>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <span>纯前端 · 配置只存在你的浏览器 localStorage · 不上传任何订阅</span>
+      <span>目标内核：mihomo (Clash.Meta) 1.18+</span>
+    </footer>
+  </main>
+
+  <aside class="preview" id="preview">
+    <div class="preview-head">
+      <div>
+        <strong>config.yaml</strong>
+        <span id="preview-size">—</span>
+      </div>
+      <div class="preview-tools">
+        <button class="icon-btn" data-action="copy" title="复制">⧉</button>
+        <button class="icon-btn" data-action="download" title="下载">↓</button>
+      </div>
+    </div>
+    <div id="issues" class="issues"></div>
+    <pre id="yaml-out" class="yaml-out"></pre>
+  </aside>
+
+</div>
+
+<input type="file" id="file-input" accept=".json,.yaml,.yml,.txt" hidden>
+<div id="toast" class="toast"></div>
+
+<script src="vendor/js-yaml.min.js"></script>
+<script src="assets/js/generator.js"></script>
+<script src="assets/js/subscribe.js"></script>
+<script src="assets/js/store.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>
