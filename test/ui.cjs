@@ -207,6 +207,57 @@ await check('最终配置可被 YAML 解析', async () => {
   if (!parsed.dns || parsed.dns.enable !== true) throw new Error('dns');
 });
 
+console.log('\n[UI 5] 策略组编辑');
+await check('默认策略组都有唯一 id', () => {
+  const ids = $$('#policies-list .item').map((x) => x.dataset.policy);
+  const bad = ids.filter((x) => !x || x === 'undefined');
+  if (bad.length) throw new Error('无效 data-id 数量 ' + bad.length);
+  if (new Set(ids).size !== ids.length) throw new Error('data-id 有重复');
+});
+
+await check('编辑策略组名立即生效并同步成员引用', async () => {
+  const el = $('#policies-list input[data-field="name"]');
+  input(el, '主入口');
+  await settle();
+  const yaml = yamlText();
+  if (!yaml.includes('主入口')) throw new Error('新组名没进 YAML');
+  if ($('#policies-list .item-title').textContent !== '主入口') {
+    throw new Error('卡片标题没同步: ' + $('#policies-list .item-title').textContent);
+  }
+  const parsed = window.jsyaml.load(yaml);
+  // mihomo 的 proxies 字段既可以是策略组名，也可以是节点名
+  const names = new Set([
+    ...parsed['proxy-groups'].map((g) => g.name),
+    ...(parsed.proxies || []).map((x) => x.name),
+  ]);
+  const dangling = [];
+  parsed['proxy-groups'].forEach((g) => (g.proxies || []).forEach((m) => {
+    if (!names.has(m) && !['DIRECT', 'REJECT', 'PASS'].includes(m)) dangling.push(g.name + ' -> ' + m);
+  }));
+  if (dangling.length) throw new Error('悬空引用: ' + dangling.join(', '));
+  const fish = parsed['proxy-groups'].find((g) => g.name === '🐟 漏网之鱼');
+  if (!fish || !fish.proxies.includes('主入口')) {
+    throw new Error('成员引用未同步: ' + JSON.stringify(fish && fish.proxies));
+  }
+});
+
+await check('策略组成员可上下移动', async () => {
+  const chipNames = () => Array.from($$('#policies-list .item')[0].querySelectorAll('.chip'))
+    .map((c) => (c.childNodes[0] ? c.childNodes[0].textContent : '').trim());
+  const before = chipNames();
+  if (before.length < 2) throw new Error('成员太少，无法测排序: ' + before.join('|'));
+  const down = $('#policies-list .item [data-action="move-member"][data-dir="1"]');
+  if (!down) throw new Error('缺少下移按钮');
+  click(down);
+  await settle();
+  const after = chipNames();
+  if (after.length !== before.length) throw new Error('成员数量变化');
+  if (after[0] === before[0]) throw new Error('顺序未变化: ' + after.join(' | '));
+  if (after[0] !== before[1] || after[1] !== before[0]) {
+    throw new Error('移动结果不对: ' + before.slice(0, 2).join('|') + ' -> ' + after.slice(0, 2).join('|'));
+  }
+});
+
 await check('全程无运行时错误', () => {
   if (errors.length) throw new Error(errors.join(' | '));
 });

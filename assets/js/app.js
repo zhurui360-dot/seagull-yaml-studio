@@ -389,7 +389,13 @@
       const chips = members.map((m, i) => {
         const special = m.startsWith('@') || ['DIRECT', 'REJECT', 'PASS'].includes(m);
         const label = m === '@node-groups' ? '⟨所有节点组⟩' : m === '@all-groups' ? '⟨全部组⟩' : m;
-        return `<span class="chip ${special ? 'special' : ''}">${esc(label)}<button data-action="del-member" data-id="${p.id}" data-idx="${i}" title="移除">✕</button></span>`;
+        const up = i > 0
+          ? `<button data-action="move-member" data-id="${p.id}" data-idx="${i}" data-dir="-1" title="上移（提高优先级）">↑</button>`
+          : '';
+        const down = i < members.length - 1
+          ? `<button data-action="move-member" data-id="${p.id}" data-idx="${i}" data-dir="1" title="下移（降低优先级）">↓</button>`
+          : '';
+        return `<span class="chip ${special ? 'special' : ''}">${esc(label)}${up}${down}<button data-action="del-member" data-id="${p.id}" data-idx="${i}" title="移除">✕</button></span>`;
       }).join('');
 
       const opts = [];
@@ -644,14 +650,32 @@
       if (!item) return false;
       let v = el.type === 'checkbox' ? el.checked : el.value;
       if (el.type === 'number') v = Number(v) || 0;
-      item[field] = v;
-      persist();
-      scheduleGenerate();
-      if (scope === 'sub' && field === 'name') {
+
+      if (field === 'name' && (scope === 'group' || scope === 'policy')) {
+        // 名字变了要同步所有策略组成员里的引用。用上一帧的 item.name 做增量映射，
+        // 这样连续输入每个字符都能正确接上，且不会重渲染打断输入。
+        const oldName = item.name;
+        const newName = String(v).trim();
+        item.name = newName;
+        if (oldName && newName && oldName !== newName) {
+          state.policies.forEach((p) => {
+            p.members = (p.members || []).map((m) => (m === oldName ? newName : m));
+          });
+        }
         const card = el.closest('.item');
         const title = card && card.querySelector('.item-title');
-        if (title) title.textContent = v || '未命名订阅';
+        if (title) title.textContent = newName || '未命名';
+      } else {
+        item[field] = v;
+        if (field === 'name') {
+          const card = el.closest('.item');
+          const title = card && card.querySelector('.item-title');
+          if (title) title.textContent = v || '未命名订阅';
+        }
       }
+
+      persist();
+      scheduleGenerate();
       return true;
     }
 
@@ -668,36 +692,13 @@
       if (scope === 'policy' && field === 'type') { renderPolicies(); scheduleGenerate(); }
     });
 
-    // 重命名同步引用
+    // 改名后刷新依赖旧名的展示（chips / 组卡片标题）。此时已 blur，重渲染安全。
     $('#content').addEventListener('change', (e) => {
       const el = e.target;
       if (el.dataset.field !== 'name') return;
-      const { scope, id } = el.dataset;
-      const oldName = el.dataset.oldName;
-      const newName = el.value.trim();
-      if (!newName || oldName === newName) return;
-      if (scope === 'group') {
-        state.policies.forEach((p) => {
-          p.members = (p.members || []).map((m) => (m === oldName ? newName : m));
-        });
-        renderPolicies();
-      } else if (scope === 'policy') {
-        state.policies.forEach((p) => {
-          p.members = (p.members || []).map((m) => (m === oldName ? newName : m));
-        });
-      }
-      const item = (scope === 'group' ? state.groups : state.policies).find((x) => x.id === id);
-      if (item) item.name = newName;
-      persist();
-      scheduleGenerate();
-    });
-
-    // 记录旧名，供重命名同步
-    $('#content').addEventListener('focusin', (e) => {
-      const el = e.target;
-      if (el.dataset && el.dataset.field === 'name' && el.dataset.scope !== 'sub') {
-        el.dataset.oldName = el.value;
-      }
+      const { scope } = el.dataset;
+      if (scope === 'policy') { renderPolicies(); persist(); scheduleGenerate(); }
+      else if (scope === 'group') { renderPolicies(); renderGroups(); persist(); scheduleGenerate(); }
     });
 
     // 节点勾选
@@ -783,6 +784,17 @@
           const idx = Number(btn.dataset.idx);
           if (!p) break;
           p.members.splice(idx, 1);
+          renderPolicies(); persist(); scheduleGenerate();
+          break;
+        }
+        case 'move-member': {
+          const p = state.policies.find((x) => x.id === id);
+          if (!p || !Array.isArray(p.members)) break;
+          const i = Number(btn.dataset.idx);
+          const j = i + Number(btn.dataset.dir);
+          if (i < 0 || i >= p.members.length || j < 0 || j >= p.members.length) break;
+          const [m] = p.members.splice(i, 1);
+          p.members.splice(j, 0, m);
           renderPolicies(); persist(); scheduleGenerate();
           break;
         }

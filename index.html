@@ -189,7 +189,7 @@
     <section class="card" id="sec-policies">
       <div class="card-head">
         <h2>策略组</h2>
-        <p>决定流量怎么选。成员可以是节点组、其他策略组、<code>DIRECT</code> / <code>REJECT</code>，或用 <code>@node-groups</code> 占位全部节点组。</p>
+        <p>决定流量怎么选。成员可以是节点组、其他策略组、<code>DIRECT</code> / <code>REJECT</code>，或用 <code>@node-groups</code> 占位全部节点组。成员<b>从上到下即优先级</b>，用 <code>↑</code> <code>↓</code> 调整顺序。</p>
       </div>
       <div id="policies-list" class="stack"></div>
       <div class="card-actions">

@@ -381,6 +381,8 @@ select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmln
 .chip.special { background: #f4f4f5; border-color: #e4e4e7; color: #52525b; }
 .chip button { border: 0; background: none; cursor: pointer; color: #7aa8b6; padding: 0 4px; font-size: 13px; line-height: 1; }
 .chip button:hover { color: var(--danger); }
+.chip button[data-action="move-member"] { color: #9bb8c2; font-size: 11px; padding: 0 2px; }
+.chip button[data-action="move-member"]:hover { color: var(--accent); }
 .chip-add { display: flex; gap: 6px; margin-top: 8px; }
 .chip-add select { flex: 1; }
 

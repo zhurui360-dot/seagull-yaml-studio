@@ -91,6 +91,19 @@
     { name: '🇰🇷 韩国', filter: '(?i)韩国|韓國|KR|Korea|首尔|🇰🇷' },
   ];
 
+  // 每条记录必须有稳定 id：UI 用 data-id 定位记录，缺 id 会渲染成
+  // data-id="undefined"，编辑事件 find() 全部落空 —— 表现就是「改不动」。
+  function ensureIds(list) {
+    if (!Array.isArray(list)) return list;
+    const seen = new Set();
+    list.forEach((x) => {
+      if (!x || typeof x !== 'object') return;
+      if (!x.id || seen.has(x.id)) x.id = uid();
+      seen.add(x.id);
+    });
+    return list;
+  }
+
   function defaultState() {
     return {
       v: 1,
@@ -157,7 +170,7 @@
       subs: [],
       nodes: [],
       groups: [],
-      policies: JSON.parse(JSON.stringify(DEFAULT_POLICIES)),
+      policies: ensureIds(JSON.parse(JSON.stringify(DEFAULT_POLICIES))),
       proxy: '',
       output: { filename: 'config.yaml' },
     };
@@ -175,6 +188,11 @@
     if (!Array.isArray(out.nodes)) out.nodes = [];
     if (!Array.isArray(out.groups)) out.groups = [];
     if (!Array.isArray(out.policies) || !out.policies.length) out.policies = JSON.parse(JSON.stringify(DEFAULT_POLICIES));
+    // 旧数据 / 手工导入的工程可能缺 id，统一补齐
+    ensureIds(out.subs);
+    ensureIds(out.nodes);
+    ensureIds(out.groups);
+    ensureIds(out.policies);
     return out;
   }
 
@@ -224,6 +242,7 @@
 
   return {
     uid,
+    ensureIds,
     defaultState,
     migrate,
     load,
