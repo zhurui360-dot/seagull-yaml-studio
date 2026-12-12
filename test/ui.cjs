@@ -258,6 +258,76 @@ await check('策略组成员可上下移动', async () => {
   }
 });
 
+await check('一键向导：默认收起，点开可见', async () => {
+  const wz = $('#wizard');
+  if (!wz) throw new Error('缺少 #wizard');
+  if (!wz.hidden) throw new Error('向导初始应该隐藏');
+  click($('[data-action="open-wizard"]'));
+  await settle();
+  if (wz.hidden) throw new Error('点「一键生成」后向导没打开');
+  // 已经在用订阅时会把地址带进来（省得重敲），有值也合规；只要求是可编辑输入框
+  const inp = $('#wz-url');
+  if (!inp || inp.disabled) throw new Error('订阅地址输入框不可用');
+  if (!/^https?:\/\//i.test(inp.value) && inp.value !== '') {
+    throw new Error('预填内容不是合法 URL: ' + inp.value);
+  }
+});
+
+await check('一键向导：非法地址给出内联错误', async () => {
+  $('#wz-url').value = 'not-a-url';
+  click($('[data-action="wizard-go"]'));
+  await sleep(80);
+  const err = $('#wz-err');
+  if (err.hidden || !err.textContent) throw new Error('没有提示错误');
+  if (!/https?:\/\//.test(err.textContent)) throw new Error('错误文案没提协议: ' + err.textContent);
+});
+
+await check('一键向导：provider 模式出结果并进入第 2 步', async () => {
+  $('#wz-url').value = 'https://air.example.com/api/v1/client/subscribe?token=abc';
+  $('#wz-mode').value = 'provider';
+  click($('[data-action="wizard-go"]'));
+  await sleep(150);
+  const pane2 = $('#wizard .wz-body[data-pane="2"]');
+  if (pane2.hidden) throw new Error('没进入第 2 步，错误: ' + ($('#wz-err').textContent || '无'));
+  const html2 = $('#wz-result').innerHTML;
+  if (!/provider 模式/.test(html2)) throw new Error('结果里没说明 provider 模式');
+  if (!/6/.test(html2)) throw new Error('没显示地区组数量');
+  // 预览只截前 40 行，proxy-providers 段可能不在里面；
+  // 真正的校验放在「应用到编辑器」那一步，这里只确认有预览节点
+  const pre = $('#wz-result pre');
+  if (!pre || pre.textContent.length < 200) throw new Error('没有 YAML 预览');
+  if (!/mixed-port|mode:/.test(pre.textContent)) throw new Error('预览不像 mihomo 配置');
+});
+
+await check('一键向导：应用到编辑器后配置真的换了', async () => {
+  click($('[data-action="wizard-apply"]'));
+  await settle();
+  if (!$('#wizard').hidden) throw new Error('应用后向导没关');
+  const parsed = window.jsyaml.load(yamlText());
+  if (!parsed['proxy-providers']) throw new Error('主编辑器里没有 proxy-providers');
+  const keys = Object.keys(parsed['proxy-providers']);
+  if (keys.length !== 1) throw new Error('订阅源数量 = ' + keys.length);
+  const groups = parsed['proxy-groups'].map((g) => g.name);
+  if (!groups.includes('🚀 节点选择')) throw new Error('策略组没重建: ' + groups.join(','));
+});
+
+await check('一键向导：inline 模式跨域失败时给出 provider 建议', async () => {
+  const origFetch = window.fetch;
+  window.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
+  click($('[data-action="open-wizard"]'));
+  await sleep(50);
+  $('#wz-url').value = 'https://air.example.com/api/v1/client/subscribe?token=abc';
+  $('#wz-mode').value = 'inline';
+  click($('[data-action="wizard-go"]'));
+  await sleep(150);
+  const err = $('#wz-err');
+  if (err.hidden) throw new Error('跨域失败应该报错');
+  if (!/provider/.test(err.textContent)) throw new Error('没引导改用 provider: ' + err.textContent);
+  window.fetch = origFetch;
+  click($('[data-action="close-wizard"]'));
+  await sleep(50);
+});
+
 await check('全程无运行时错误', () => {
   if (errors.length) throw new Error(errors.join(' | '));
 });

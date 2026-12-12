@@ -27,6 +27,7 @@
   </div>
 
   <div class="actions">
+    <button class="btn quick" data-action="open-wizard" title="只填一个订阅链接，直接出可用配置">⚡ 一键生成</button>
     <button class="btn ghost" data-action="import-json" title="导入之前导出的 JSON 工程">导入工程</button>
     <button class="btn ghost" data-action="export-json" title="导出当前所有设置">导出工程</button>
     <button class="btn ghost" data-action="share" title="把当前配置编码进 URL 分享">分享链接</button>
@@ -336,6 +337,72 @@
 
 <input type="file" id="file-input" accept=".json,.yaml,.yml,.txt" hidden>
 <div id="toast" class="toast"></div>
+
+<!-- ============ 新手引导：一键生成 ============ -->
+<div class="wizard-mask" id="wizard" hidden>
+  <div class="wizard" role="dialog" aria-modal="true" aria-labelledby="wz-title">
+    <div class="wz-head">
+      <div>
+        <h3 id="wz-title">⚡ 一键生成配置</h3>
+        <p>只填一个订阅链接，出来一份能直接跑 mihomo 的 YAML。</p>
+      </div>
+      <button class="icon-btn" data-action="close-wizard" title="关闭">✕</button>
+    </div>
+
+    <ol class="wz-steps">
+      <li class="on" data-step="1"><b>1</b>填链接</li>
+      <li data-step="2"><b>2</b>确认</li>
+      <li data-step="3"><b>3</b>下载</li>
+    </ol>
+
+    <!-- step 1 -->
+    <div class="wz-body" data-pane="1">
+      <label class="field">
+        <span>机场订阅地址</span>
+        <input type="url" id="wz-url" placeholder="https://your-airport.com/api/v1/client/subscribe?token=xxxx" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="wz-row">
+        <label class="field grow">
+          <span>名称 <em>可选，只影响本地显示</em></span>
+          <input type="text" id="wz-name" placeholder="我的机场">
+        </label>
+        <label class="field">
+          <span>拉取方式</span>
+          <select id="wz-mode">
+            <option value="provider">provider · 核心拉取（推荐）</option>
+            <option value="inline">inline · 浏览器解析</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="wz-note">
+        <b>provider</b> 由内核自己去拉订阅，浏览器不用跨域，最省事。选这个的话生成的配置里
+        <em>proxies 段是空的</em>，节点由 <code>proxy-providers</code> 运行时拉取 —— 这是正常现象，不是生成失败。
+      </div>
+      <div class="wz-note muted">
+        想先看到具体节点再决定？切到 <b>inline</b>。命令行核心直接拉不到节点（机场开了 UA / CORS 限制），
+        这种情况直接走 provider 就行。
+      </div>
+
+      <div class="wz-err" id="wz-err" hidden></div>
+
+      <div class="wz-foot">
+        <button class="btn primary lg" data-action="wizard-go">生成配置 →</button>
+        <button class="btn ghost" data-action="close-wizard">先不用，我自己配</button>
+      </div>
+    </div>
+
+    <!-- step 2 -->
+    <div class="wz-body" data-pane="2" hidden>
+      <div class="wz-result" id="wz-result"></div>
+      <div class="wz-foot">
+        <button class="btn primary lg" data-action="wizard-download">下载 config.yaml</button>
+        <button class="btn" data-action="wizard-apply">应用到编辑器</button>
+        <button class="btn ghost" data-action="wizard-back">← 改链接</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <script src="vendor/js-yaml.min.js"></script>
 <script src="assets/js/generator.js"></script>

@@ -10,6 +10,7 @@ mihomo / Clash.Meta 配置生成器。纯前端，打开即用，生成的 YAML 
 
 | 模块 | 说明 |
 |---|---|
+| **一键生成** | 只填一个订阅链接，直接产出可跑配置；provider / inline 双模式，地区组按实际节点自动裁剪 |
 | 多机场订阅 | 支持 **Provider 模式**（核心自己拉取，绕过浏览器 CORS，可自动更新）与 **内联模式**（浏览器解析后写入 `proxies`） |
 | 订阅格式 | Clash / mihomo YAML、JSON、base64 订阅、`ss://` `vmess://` `trojan://` `vless://` `hysteria2://` `tuic://` 分享链接 |
 | 节点管理 | 逐节点启停、按来源过滤、搜索、手动粘贴导入 |
@@ -21,6 +22,29 @@ mihomo / Clash.Meta 配置生成器。纯前端，打开即用，生成的 YAML 
 | 其他 | 配置实时预览、分享链接、工程导入导出、localStorage 自动保存 |
 
 ## 快速开始
+
+### 一键生成（新手路径，30 秒）
+
+不想看那 8 个设置页？点右上角 **⚡ 一键生成**：
+
+1. 粘一个机场订阅链接
+2. 选拉取方式（默认 `provider`，推荐）
+3. 点「下载 config.yaml」
+
+出来就是完整可用配置：`mixed-port` / `mode` / `tun` / `dns`（防泄漏）/ 6 个地区节点组 / 12 个策略组 / 均衡规则，全部按最稳的默认值填好了。
+
+两种拉取方式的区别：
+
+| 方式 | 谁去拉订阅 | 生成的 YAML | 适用 |
+|---|---|---|---|
+| `provider` | 内核运行时自己拉 | 有 `proxy-providers`，**`proxies` 段为空** | 默认选它。不受浏览器 CORS 限制，机场换节点自动跟上 |
+| `inline` | 浏览器先解析一遍 | 节点直接写进 `proxies` | 想先看到具体节点名再决定时用。跨域会被拦 |
+
+> `provider` 模式下 YAML 里 `proxies` 是空的 —— **这是正常的**，节点由 `proxy-providers` 在运行时拉取。别以为生成失败。
+>
+> `inline` 模式下地区组只建"真的解析到节点"的那几个，不会硬造空组。节点名里的「剩余流量」「到期时间」「官网」这类行会被自动排除。
+
+生成后可以点「应用到编辑器」继续微调，也可以直接下载走人。
 
 ### 在线使用
 
@@ -116,16 +140,29 @@ assets/js/subscribe.js     订阅解析（YAML / base64 / 分享链接）
 assets/js/store.js         默认状态、预设、持久化、分享编码
 assets/js/app.js           UI 绑定
 vendor/js-yaml.min.js      YAML 解析（本地化，无 CDN 依赖）
-test/run.cjs               回归测试
+test/run.cjs               生成器回归测试
+test/quick.cjs             一键生成（applyQuickSetup）测试
+test/ui.cjs                jsdom UI 冒烟测试（需要 jsdom）
 ```
 
 ## 测试
 
 ```bash
-node test/run.cjs
+node test/run.cjs     # 生成器逻辑，22 条
+node test/quick.cjs   # 一键生成逻辑，18 条
+node test/ui.cjs      # UI 冒烟，27 条（无 jsdom 时自动 SKIP）
 ```
 
-覆盖：默认配置可解析、DNS 防泄漏字段、节点组正则筛选、provider `use+filter`、策略组展开、循环引用断开、组名特殊字符、订阅解析（YAML / base64 / vmess）等。
+`ui.cjs` 需要 jsdom：
+
+```bash
+npm i jsdom --prefix "$TMPDIR/uitest"
+node test/ui.cjs
+```
+
+> `generate()` 有 180ms 防抖，改完 state 必须等一帧再断言 YAML，否则读到上一帧 —— 这个坑踩过，测试里统一用 `settle()`。
+
+覆盖：默认配置可解析、DNS 防泄漏字段、节点组正则筛选、provider `use+filter`、策略组展开、循环引用断开、组名特殊字符、订阅解析（YAML / base64 / vmess）、一键生成两种模式、向导完整交互、策略组 id 缺失导致编辑丢失的回归等。
 
 ## 说明
 

@@ -553,6 +553,178 @@
     }
   }
 
+  /* ---------------- 新手引导：一键生成 ---------------- */
+
+  // 向导内部暂存：step 2 下载时不再重新算一遍
+  let wzPending = null;
+
+  function openWizard() {
+    const box = $('#wizard');
+    if (!box) return;
+    box.hidden = false;
+    wzGoStep(1);
+    wzPending = null;
+    const err = $('#wz-err');
+    if (err) { err.hidden = true; err.textContent = ''; }
+    // 已经在用某个订阅的时候，把地址带进来省得重敲
+    const urlInput = $('#wz-url');
+    if (urlInput && !urlInput.value && state.subs.length === 1 && state.subs[0].url) {
+      urlInput.value = state.subs[0].url;
+      if ($('#wz-name')) $('#wz-name').value = state.subs[0].name || '';
+    }
+    setTimeout(() => { if (urlInput) urlInput.focus(); }, 30);
+  }
+
+  function closeWizard() {
+    const box = $('#wizard');
+    if (box) box.hidden = true;
+    wzPending = null;
+  }
+
+  function wzGoStep(n) {
+    $$('#wizard .wz-body').forEach((p) => { p.hidden = Number(p.dataset.pane) !== n; });
+    $$('#wizard .wz-steps li').forEach((li) => {
+      li.classList.toggle('on', Number(li.dataset.step) === n);
+      li.classList.toggle('done', Number(li.dataset.step) < n);
+    });
+    // 回到第 1 步时把上次的错误清掉，不然改完链接还挂着一行红的
+    if (n === 1) {
+      const err = $('#wz-err');
+      if (err) { err.hidden = true; err.textContent = ''; }
+    }
+  }
+
+  function wzError(msg) {
+    const el = $('#wz-err');
+    if (!el) return;
+    el.textContent = msg;
+    el.hidden = false;
+  }
+
+  async function wizardGo() {
+    const url = ($('#wz-url').value || '').trim();
+    const mode = $('#wz-mode').value;
+    const name = ($('#wz-name').value || '').trim() || '我的机场';
+
+    if (!/^https?:\/\//i.test(url)) {
+      wzError('订阅地址必须以 http:// 或 https:// 开头');
+      return;
+    }
+
+    const errBox = $('#wz-err');
+    if (errBox) { errBox.hidden = true; errBox.textContent = ''; }
+
+    const goBtn = $('[data-action="wizard-go"]');
+    if (goBtn) { goBtn.disabled = true; goBtn.textContent = '处理中…'; }
+
+    try {
+      let nodes = [];
+      let regions = [];
+
+      if (mode === 'inline') {
+        // inline 要真去拉一次。跨域挂了就给出明确建议，不静默失败。
+        let fetchUrl = url;
+        if (state.proxy && state.proxy.includes('{url}')) {
+          fetchUrl = state.proxy.replace('{url}', encodeURIComponent(url));
+        }
+        try {
+          const resp = await fetch(fetchUrl, { redirect: 'follow' });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const text = await resp.text();
+          const res = SG.parseSubscription(text);
+          if (!res.ok || !res.nodes.length) throw new Error(res.message || '没解析出节点');
+          nodes = res.nodes;
+        } catch (e) {
+          const cross = /Failed to fetch|NetworkError|Load failed/i.test(e.message);
+          wzError(cross
+            ? '浏览器跨域被拦，拿不到订阅内容。把「拉取方式」改成 provider 再试 —— 由内核自己拉，不受这个限制。'
+            : '拉取失败：' + e.message);
+          return;
+        }
+        regions = SG.detectRegions(nodes.map((n) => n.name)).map((r) => r.name);
+      }
+
+      const res = SG.applyQuickSetup(url, { mode, name, nodes, regions });
+      if (!res.ok) { wzError(res.message); return; }
+
+      // 先用一份临时状态算 YAML，确认能过校验再让用户落地
+      const built = SG.buildConfig(res.state, { presetRules: res.state.rules.text });
+      const errors = built.issues.filter((i) => i.level === 'error');
+      if (errors.length) {
+        wzError('生成的配置有错误：' + errors.map((i) => i.msg).join('；'));
+        return;
+      }
+
+      wzPending = { res, built };
+      renderWzResult(res, built);
+      wzGoStep(2);
+    } catch (e) {
+      wzError('出错了：' + e.message);
+    } finally {
+      if (goBtn) { goBtn.disabled = false; goBtn.textContent = '生成配置 →'; }
+    }
+  }
+
+  function renderWzResult(res, built) {
+    const box = $('#wz-result');
+    if (!box) return;
+    const s = built.stats;
+    const providerMode = res.mode === 'provider';
+    const warns = built.issues.filter((i) => i.level === 'warn');
+
+    const nodeLine = providerMode
+      ? `<span class="ok">provider 模式</span> · 节点由内核运行时从订阅拉取（生成时 0 个内联节点属正常）`
+      : `<span class="ok">${s.nodes} 个节点已写入配置</span>`;
+
+    box.innerHTML = `
+      <div class="wz-stat">
+        <div><b>${s.nodes}</b><span>内联节点</span></div>
+        <div><b>${s.providers}</b><span>订阅源</span></div>
+        <div><b>${s.groups}</b><span>策略组</span></div>
+        <div><b>${s.rules}</b><span>规则</span></div>
+      </div>
+      <div class="wz-line">${nodeLine}</div>
+      ${res.regions.length
+        ? `<div class="wz-line">地区组：${res.regions.map((n) => `<span class="tag">${esc(n)}</span>`).join('')}</div>`
+        : `<div class="wz-line muted">${providerMode
+          ? '未生成地区组，只走「🚀 节点选择」直通全部节点。想要地区分组，去「节点组」页手动加。'
+          : '节点名里没识别出地区，只生成了总入口组。'}</div>`}
+      <div class="wz-line">
+        DNS：fake-ip + respect-rules · TUN：开启且劫持 53 端口 · 规则：均衡预设
+      </div>
+      ${warns.length ? `<div class="wz-warn">${warns.slice(0, 4).map((i) => esc(i.msg)).join('<br>')}</div>` : ''}
+      <details class="wz-peek"><summary>看一眼生成的 YAML（前 40 行）</summary>
+        <pre>${esc(built.yaml.split('\n').slice(0, 40).join('\n'))}</pre>
+      </details>
+    `;
+  }
+
+  function wizardDownload() {
+    if (!wzPending) return;
+    const { built } = wzPending;
+    const name = (state.output && state.output.filename) || 'config.yaml';
+    download(name, built.yaml);
+    toast('已下载 ' + name);
+  }
+
+  function wizardApply() {
+    if (!wzPending) return;
+    const { res } = wzPending;
+    // 用向导结果替换当前状态，然后整页重渲染。比逐项打补丁可靠。
+    state = res.state;
+    SG.save(state);
+    fillStaticFields();
+    renderSubs();
+    renderNodes();
+    renderGroups();
+    renderPolicies();
+    renderDns();
+    renderRulePresets();
+    generate();
+    closeWizard();
+    toast('已应用，可以继续微调');
+  }
+
   /* ---------------- actions ---------------- */
 
   function download(filename, content, type) {
@@ -799,6 +971,12 @@
           break;
         }
         case 'copy': copyYaml(); break;
+        case 'open-wizard': openWizard(); break;
+        case 'close-wizard': closeWizard(); break;
+        case 'wizard-go': wizardGo(); break;
+        case 'wizard-back': wzGoStep(1); break;
+        case 'wizard-download': wizardDownload(); break;
+        case 'wizard-apply': wizardApply(); break;
         case 'download': {
           generate();
           download(state.output.filename || 'config.yaml', lastYaml);
@@ -858,6 +1036,22 @@
         download(state.output.filename || 'config.yaml', lastYaml);
       }
     });
+
+    // 向导：回车直接下一步，Esc 关闭
+    const wz = $('#wizard');
+    if (wz) {
+      wz.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.isComposing && e.target.tagName === 'INPUT') {
+          e.preventDefault();
+          wizardGo();
+        }
+        if (e.key === 'Escape') closeWizard();
+      });
+      // 点遮罩空白处关闭，点面板内部不关
+      wz.addEventListener('click', (e) => {
+        if (e.target === wz) closeWizard();
+      });
+    }
   }
 
   /* ---------------- boot ---------------- */
