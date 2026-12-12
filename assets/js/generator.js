@@ -493,6 +493,14 @@
         : policyNames[0] || (groupNames[0] || 'DIRECT');
       rules.push('MATCH,' + fallback);
       warn(`规则缺少兜底 MATCH，已自动补：MATCH,${fallback}`);
+    } else {
+      // MATCH 必须在最后，否则后面的规则永远不会命中
+      const idx = rules.findIndex((r) => r.startsWith('MATCH,'));
+      if (idx !== rules.length - 1) {
+        const [m] = rules.splice(idx, 1);
+        rules.push(m);
+        warn('MATCH 规则不在最后，已移到末尾');
+      }
     }
 
     /* ---- 7. compose ---- */
@@ -560,7 +568,7 @@
       warn('全局 ipv6 已开但 DNS ipv6 关闭，AAAA 记录可能异常');
     }
 
-    doc.proxies = inlineNodes.length ? inlineNodes : [];
+    if (inlineNodes.length) doc.proxies = inlineNodes;
     if (Object.keys(providers).length) doc['proxy-providers'] = providers;
     doc['proxy-groups'] = sorted.length ? sorted : [{ name: '🚀 节点选择', type: 'select', proxies: ['DIRECT'] }];
     doc.rules = rules;
