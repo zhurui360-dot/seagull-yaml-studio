@@ -86,6 +86,14 @@
       if (typeof cur === 'number' || el.type === 'number') v = v === '' ? 0 : Number(v);
     }
     setPath(state, path, v);
+    // 手动改规则后取消预设高亮，避免误以为还在用某个预设
+    if (path === 'rules.text' && state.rules.preset) {
+      const p = SG.RULE_PRESETS[state.rules.preset];
+      if (!p || String(v).trim() !== String(p.text).trim()) {
+        state.rules.preset = '';
+        renderRulePresets();
+      }
+    }
     persist();
     scheduleGenerate();
   }
@@ -627,28 +635,32 @@
       el.addEventListener('change', () => applyPath(el));
     });
 
-    // 列表字段
-    $('#content').addEventListener('input', (e) => {
-      const el = e.target;
-      if (!el.dataset.scope) return;
+    // 列表字段（input 与 change 都走同一套，避免个别控件只触发 change）
+    function handleScopedField(el) {
+      if (!el.dataset || !el.dataset.scope) return false;
       const { scope, id, field } = el.dataset;
       const list = scope === 'sub' ? state.subs : scope === 'group' ? state.groups : state.policies;
       const item = list.find((x) => x.id === id);
-      if (!item) return;
+      if (!item) return false;
       let v = el.type === 'checkbox' ? el.checked : el.value;
       if (el.type === 'number') v = Number(v) || 0;
       item[field] = v;
       persist();
       scheduleGenerate();
       if (scope === 'sub' && field === 'name') {
-        const title = el.closest('.item') && el.closest('.item').querySelector('.item-title');
+        const card = el.closest('.item');
+        const title = card && card.querySelector('.item-title');
         if (title) title.textContent = v || '未命名订阅';
       }
-    });
+      return true;
+    }
+
+    $('#content').addEventListener('input', (e) => handleScopedField(e.target));
 
     // 结构性变化（change 后重渲染）
     $('#content').addEventListener('change', (e) => {
       const el = e.target;
+      handleScopedField(el);
       const { scope, field } = el.dataset;
       if (!scope) return;
       if (scope === 'sub' && field === 'mode') { renderSubs(); scheduleGenerate(); }

@@ -1,0 +1,217 @@
+/* UI 冒烟测试: node test/ui.cjs
+ * 需要 jsdom（临时目录安装）
+ *
+ * 注意：generate() 是 180ms 防抖的，任何改了 state 的操作后必须
+ * 先 await settle() 再断言 YAML / issues，否则读到的是上一帧。
+ */
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+
+const ROOT = path.join(__dirname, '..');
+let JSDOM;
+try {
+  JSDOM = require(path.join(os.tmpdir(), 'uitest', 'node_modules', 'jsdom')).JSDOM;
+} catch (e) {
+  console.log('SKIP: jsdom 未安装（npm i jsdom --prefix <tmp>/uitest）');
+  process.exit(0);
+}
+
+let pass = 0, fail = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 比 180ms 防抖 + 一点余量，确保 generate() 已经跑过
+const settle = () => sleep(260);
+
+async function check(name, fn) {
+  try {
+    await fn();
+    pass++;
+    console.log('  ok   ' + name);
+  } catch (e) {
+    fail++;
+    console.log('  FAIL ' + name + '\n       ' + e.message);
+  }
+}
+
+const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const dom = new JSDOM(html, { url: 'http://localhost/', pretendToBeVisual: true, runScripts: 'outside-only' });
+const { window } = dom;
+
+window.IntersectionObserver = class {
+  constructor() {}
+  observe() {} unobserve() {} disconnect() {}
+};
+window.matchMedia = window.matchMedia || (() => ({ matches: false, addListener() {}, removeListener() {} }));
+window.confirm = () => true;
+
+const errors = [];
+window.addEventListener('error', (e) => errors.push(e.message));
+const origError = window.console.error;
+window.console.error = (...a) => { errors.push(a.join(' ')); origError.apply(window.console, a); };
+
+function run(file) {
+  window.eval(fs.readFileSync(path.join(ROOT, file), 'utf8'));
+}
+
+run('vendor/js-yaml.min.js');
+run('assets/js/generator.js');
+run('assets/js/subscribe.js');
+run('assets/js/store.js');
+run('assets/js/app.js');
+
+const doc = window.document;
+const $ = (s) => doc.querySelector(s);
+const $$ = (s) => Array.from(doc.querySelectorAll(s));
+const yamlText = () => $('#yaml-out').textContent;
+
+function click(el) { el.dispatchEvent(new window.MouseEvent('click', { bubbles: true })); }
+function input(el, v) { el.value = v; el.dispatchEvent(new window.Event('input', { bubbles: true })); }
+function change(el, v) { el.value = v; el.dispatchEvent(new window.Event('change', { bubbles: true })); }
+
+(async () => {
+
+console.log('\n[UI 1] 初始渲染');
+await check('无 JS 运行时错误', () => {
+  if (errors.length) throw new Error(errors.join(' | '));
+});
+await check('统计数字已填充', () => {
+  if ($('#stat-groups').textContent !== '12') throw new Error('groups=' + $('#stat-groups').textContent);
+  if (Number($('#stat-rules').textContent) < 5) throw new Error('rules=' + $('#stat-rules').textContent);
+});
+await check('YAML 预览已生成', () => {
+  const t = yamlText();
+  if (!t.includes('mixed-port: 7890')) throw new Error('预览为空');
+  if (!t.includes('proxy-groups:')) throw new Error('缺少 proxy-groups');
+});
+await check('静态字段已回填', () => {
+  if ($('[data-path="basic.mixedPort"]').value !== '7890') throw new Error('mixedPort');
+  if ($('[data-path="tun.stack"]').value !== 'mixed') throw new Error('stack');
+  if ($('[data-path="dns.enhancedMode"]').value !== 'fake-ip') throw new Error('enhancedMode');
+});
+await check('策略组卡片渲染完整', () => {
+  const items = $$('#policies-list .item');
+  if (items.length !== 12) throw new Error('策略组数量 ' + items.length);
+  if (!items[0].textContent.includes('🚀 节点选择')) throw new Error('首个组名不对');
+});
+await check('DNS 预设高亮', () => {
+  const on = $$('#dns-presets button.on');
+  if (on.length !== 1 || on[0].dataset.dnsPreset !== 'antileak') throw new Error('高亮异常');
+});
+
+console.log('\n[UI 2] 订阅交互');
+await check('点击「填充示例」生成订阅卡片', async () => {
+  click($('[data-action="add-sub-demo"]'));
+  await settle();
+  const cards = $$('#subs-list .item[data-sub]');
+  if (cards.length !== 1) throw new Error('卡片数 ' + cards.length);
+  if (!cards[0].textContent.includes('示例机场 A')) throw new Error('名称缺失');
+  if (!cards[0].querySelector('select')) throw new Error('模式选择缺失');
+});
+
+await check('切换订阅模式会重渲染并保留数据', async () => {
+  change($('#subs-list select[data-field="mode"]'), 'inline');
+  await settle();
+  const sel2 = $('#subs-list select[data-field="mode"]');
+  if (sel2.value !== 'inline') throw new Error('模式未保留: ' + sel2.value);
+});
+
+await check('修改订阅名称同步标题', async () => {
+  input($('#subs-list input[data-field="name"]'), '我的机场');
+  await settle();
+  const title = $('#subs-list .item-title');
+  if (!title.textContent.includes('我的机场')) throw new Error('标题未同步: ' + title.textContent);
+});
+
+console.log('\n[UI 3] 节点与节点组');
+await check('粘贴分享链接添加节点', async () => {
+  const ta = $('#manual-nodes');
+  ta.value = [
+    'trojan://pw@1.2.3.4:443?sni=example.com#%F0%9F%87%AD%F0%9F%87%B0%20%E9%A6%99%E6%B8%AF%2001',
+    'trojan://pw@5.6.7.8:443#%F0%9F%87%AF%F0%9F%87%B5%20%E6%97%A5%E6%9C%AC%2001',
+  ].join('\n');
+  click($('[data-action="add-manual-nodes"]'));
+  await settle();
+  const nodes = $$('#nodes-list .node');
+  if (nodes.length !== 2) throw new Error('节点数 ' + nodes.length);
+  if (!nodes[0].textContent.includes('香港')) throw new Error('节点名未解码: ' + nodes[0].textContent);
+});
+
+await check('一键地区组生成节点组', async () => {
+  click($('[data-action="add-all-preset-groups"]'));
+  await settle();
+  const groups = $$('#groups-list .item[data-group]');
+  if (groups.length !== 6) throw new Error('组数 ' + groups.length);
+  if (!groups[0].textContent.includes('香港')) throw new Error('组名缺失');
+});
+
+await check('节点组改名同步策略组成员', async () => {
+  const nameInput = $('#groups-list input[data-field="name"]');
+  nameInput.dispatchEvent(new window.Event('focusin', { bubbles: true }));
+  change(nameInput, 'HK 专线');
+  await settle();
+  const yaml = yamlText();
+  if (!yaml.includes('HK 专线')) throw new Error('新组名未出现在配置');
+  if (yaml.includes('name: 🇭🇰 香港\n')) throw new Error('旧组名仍在配置');
+});
+
+await check('节点停用后从节点组剔除', async () => {
+  // 列表第一个是「🇭🇰 香港 01」，停用它
+  const cb = $('#nodes-list input[type="checkbox"]');
+  cb.checked = false;
+  cb.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await settle();
+  const yaml = yamlText();
+  if (yaml.includes('香港 01')) throw new Error('停用节点仍在配置里');
+  // 香港组此时已无可用节点，生成器应移除该组并给出提示
+  const issues = $('#issues').textContent;
+  if (!issues.includes('HK 专线')) throw new Error('未提示空组被移除: ' + issues.slice(0, 160));
+});
+
+console.log('\n[UI 4] DNS / 规则 / 生成');
+await check('切换 DNS 预设为关闭', async () => {
+  click($('[data-dns-preset="off"]'));
+  await settle();
+  if (!yamlText().includes('dns:\n  enable: false')) throw new Error('DNS 未关闭: ' + yamlText().slice(0, 80));
+  if ($('#dns-body').style.display !== 'none') throw new Error('DNS 面板未隐藏');
+});
+
+await check('切回防泄漏预设', async () => {
+  click($('[data-dns-preset="antileak"]'));
+  await settle();
+  const yaml = yamlText();
+  if (!yaml.includes('enhanced-mode: fake-ip')) throw new Error('未恢复 fake-ip');
+  if (!yaml.includes('respect-rules: true')) throw new Error('未恢复 respect-rules');
+});
+
+await check('切换规则预设', async () => {
+  click($$('#rule-presets button')[1]);
+  await settle();
+  if (!$('#rules-text').value.includes('MATCH,🚀 节点选择')) {
+    throw new Error('规则未切换: ' + $('#rules-text').value.slice(0, 60));
+  }
+});
+
+await check('规则引用不存在的组报错', async () => {
+  input($('#rules-text'), 'DOMAIN-SUFFIX,x.com,不存在的组\nMATCH,DIRECT');
+  await settle();
+  const issues = $('#issues').textContent;
+  if (!issues.includes('不存在的组')) throw new Error('未提示错误: ' + issues.slice(0, 120));
+});
+
+await check('最终配置可被 YAML 解析', async () => {
+  input($('#rules-text'), 'GEOSITE,cn,DIRECT\nMATCH,DIRECT');
+  await settle();
+  const parsed = window.jsyaml.load(yamlText());
+  if (parsed['mixed-port'] !== 7890) throw new Error('mixed-port');
+  if (!Array.isArray(parsed.rules)) throw new Error('rules');
+  if (!parsed.dns || parsed.dns.enable !== true) throw new Error('dns');
+});
+
+await check('全程无运行时错误', () => {
+  if (errors.length) throw new Error(errors.join(' | '));
+});
+
+console.log(`\n${pass} passed, ${fail} failed\n`);
+process.exit(fail ? 1 : 0);
+
+})();
